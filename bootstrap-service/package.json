@@ -1,0 +1,17 @@
+{
+  "name": "kafka-admin-client",
+  "version": "1.0.0",
+  "description": "Utility to create required Kafka topics for the e-commerce microservices.",
+  "main": "index.js",
+  "type": "module",
+  "scripts": {
+    "start": "index.js"
+  },
+  "dependencies": {
+    "kafkajs": "^2.2.4",
+    "dotenv": "^16.4.5"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.0"
+  }
+}

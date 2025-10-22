@@ -1,0 +1,214 @@
+services:
+  # API Gateway
+  nginx:
+    image: nginx:alpine
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf
+    depends_on:
+      - user-service
+      - product-service
+      - order-service
+      - payment-service
+      - inventory-service
+    networks:
+      - microservices-network
+  bootstrap-service:
+    build:
+      context: ./bootstrap-service
+    ports:
+      - "3009:3009"
+    env_file:
+      - ./bootstrap-service/.env
+    depends_on:
+      - kafka
+    networks:
+      - microservices-network
+  # User Service
+  user-service:
+    build:
+      context: ./user-service
+    ports:
+      - "3001:3001"
+    env_file:
+      - ./user-service/.env
+    depends_on:
+      - postgres
+      - kafka
+      - redis
+      - bootstrap-service
+    networks:
+      - microservices-network
+    restart: always
+
+  # Product Service
+  product-service:
+    build:
+      context: ./product-service
+    ports:
+      - "3002:3002"
+    environment:
+      - PORT=3002
+      - MONGO_URL=mongodb://mongo:27017/productdb
+      - KAFKA_BROKER=kafka:9092
+      - REDIS_URL=redis://redis:6379
+    depends_on:
+      - mongo
+      - kafka
+      - redis
+      - bootstrap-service
+    networks:
+      - microservices-network
+    restart: always
+
+  # Order Service
+  order-service:
+    build:
+      context: ./order-service
+    ports:
+      - "3003:3003"
+    environment:
+      - PORT=3003
+      - DATABASE_URL=mysql://root:password@mysql:3306/orderdb
+      - KAFKA_BROKER=kafka:9092
+      - REDIS_URL=redis://redis:6379
+    depends_on:
+      - mysql
+      - kafka
+      - redis
+      - bootstrap-service
+    networks:
+      - microservices-network
+    restart: always
+
+  # Payment Service
+  payment-service:
+    build:
+      context: ./payment-service
+    ports:
+      - "3004:3004"
+    environment:
+      - PORT=3004
+      - DATABASE_URL=mysql://root:password@mysql-payment:3306/paymentdb
+      - KAFKA_BROKER=kafka:9092
+      - REDIS_URL=redis://redis:6379
+    depends_on:
+      - mysql-payment
+      - kafka
+      - redis
+      - bootstrap-service
+    networks:
+      - microservices-network
+    restart: always
+
+  # Inventory Service
+  inventory-service:
+    build:
+      context: ./inventory-service
+    ports:
+      - "3005:3005"
+    environment:
+      - PORT=3005
+      - REDIS_URL=redis://redis:6379
+      - KAFKA_BROKER=kafka:9092
+    depends_on:
+      - redis
+      - kafka
+      - bootstrap-service
+    networks:
+      - microservices-network
+    restart: always
+  # PostgreSQL for User Service
+  postgres:
+    image: postgres:14-alpine
+    ports: 
+      - "5433:5432"
+    environment:
+         - POSTGRES_USER=user_app # <-- NEW USERNAME
+         - POSTGRES_PASSWORD=password # <-- SAME PASSWORD
+         - POSTGRES_DB=user_app_db # <-- NEW DATABASE NAME
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks:
+      - microservices-network
+
+  # MongoDB for Product Service
+  mongo:
+    image: mongo:6
+    environment:
+      - MONGO_INITDB_DATABASE=productdb
+    volumes:
+      - mongo-data:/data/db
+    networks:
+      - microservices-network
+
+  # MySQL for Order Service
+  mysql:
+    image: mysql:8
+    environment:
+      - MYSQL_ROOT_PASSWORD=password
+      - MYSQL_DATABASE=orderdb
+    volumes:
+      - mysql-data:/var/lib/mysql
+    networks:
+      - microservices-network
+
+  # MySQL for Payment Service
+  mysql-payment:
+    image: mysql:8
+    environment:
+      - MYSQL_ROOT_PASSWORD=password
+      - MYSQL_DATABASE=paymentdb
+    volumes:
+      - mysql-payment-data:/var/lib/mysql
+    networks:
+      - microservices-network
+
+  # Redis for caching and Inventory
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    networks:
+      - microservices-network
+
+  # Zookeeper for Kafka
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.4.0
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    networks:
+      - microservices-network
+
+  # Kafka
+  kafka:
+    image: confluentinc/cp-kafka:7.4.0
+    depends_on:
+      - zookeeper
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+    networks:
+      - microservices-network
+
+volumes:
+  postgres-data:
+  mongo-data:
+  mysql-data:
+  mysql-payment-data:
+  redis-data:
+
+networks:
+  microservices-network:
+    driver: bridge
